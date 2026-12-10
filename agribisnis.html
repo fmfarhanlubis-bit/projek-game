@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pengusaha Pertanian v2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bitter:wght@500;700&display=swap">
+<style>
+:root{--bg:#e9eedf;--panel:#f7f9f1;--ink:#1d2a1a;--mute:#5c6b55;--line:#c9d3bb;--leaf:#2f7d3a;--soil:#7a5330;--straw:#c99a22;--bad:#b3412f;--btn:#1d2a1a;--btnt:#f7f9f1;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12170e;--panel:#1b2316;--ink:#e4ead9;--mute:#9aa990;--line:#2f3b28;--leaf:#6fc27a;--soil:#c59565;--straw:#e3b94a;--bad:#e5806d;--btn:#e4ead9;--btnt:#12170e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12170e;--panel:#1b2316;--ink:#e4ead9;--mute:#9aa990;--line:#2f3b28;--leaf:#6fc27a;--soil:#c59565;--straw:#e3b94a;--bad:#e5806d;--btn:#e4ead9;--btnt:#12170e;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,.num{font-family:Bitter,Georgia,serif}
+.wrap{max-width:1040px;margin:0 auto;padding:12px}
+.top{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.top h1{font-size:18px;margin:0}
+.stat{display:flex;flex-direction:column}.stat small{color:var(--mute);font-size:12px}
+.stat b{font-size:19px}
+.main{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:760px){.main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h2{font-size:16px;margin:0 0 10px}
+.plots{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.plot{border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px;min-height:118px;background:var(--bg)}
+.plot.grow{border-left:4px solid var(--leaf)}.plot.ready{border-left:4px solid var(--straw)}.plot.wither{border-left:4px solid var(--bad)}.plot.empty{border-left:4px solid var(--soil)}
+.plot b{font-size:13px}.plot small{color:var(--mute);font-size:12px}
+.bar{height:5px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--leaf)}
+button{font:inherit;font-size:13px;cursor:pointer;border-radius:6px;border:1px solid var(--ink);background:transparent;color:var(--ink);padding:5px 9px}
+button.pri{background:var(--btn);color:var(--btnt)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--straw);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.up{color:var(--leaf)}.dn{color:var(--bad)}
+.warn{background:color-mix(in srgb,var(--bad) 14%,transparent);border:1px solid var(--bad);border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px}
+.sel{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.sel button.on{background:var(--leaf);border-color:var(--leaf);color:#fff}
+#log{max-height:170px;overflow:auto;font-size:13px;color:var(--mute)}
+#log p{margin:3px 0}#log p:first-child{color:var(--ink)}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}
+.over.show{display:flex}
+.over div{background:var(--panel);border-radius:12px;padding:24px;max-width:380px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top" id="top"></div>
+ <div class="main">
+  <section class="panel"><h2>Lahan</h2><div class="plots" id="plots"></div><div class="tools" id="landTools"></div><div id="warn"></div></section>
+  <section class="panel"><h2>Pasar dan gudang</h2><div class="sel" id="sel"></div><div id="market"></div><div class="tools"><button class="pri" data-a="sellAll">Jual semua</button></div></section>
+ </div>
+ <section class="panel" style="margin-top:12px"><h2>Log harian</h2><div id="log"></div></section>
+</div>
+<div class="over" id="over"><div><h1 style="font-size:20px;margin:0 0 8px">Usaha bangkrut</h1><p id="overTxt"></p><button class="pri" data-a="restart">Main lagi</button></div></div>
+<script>
+// Data tanaman: lama tumbuh, harga benih, hasil panen, dan harga jual.
+var C = {
+  kangkung: { n: "Kangkung", d: 4, seed: 10000, y: 10, p: 2500, dr: 8, l: 0.10 },
+  tomat: { n: "Tomat", d: 7, seed: 25000, y: 12, p: 5000, dr: 12, l: 0.15 },
+  cabai: { n: "Cabai", d: 10, seed: 40000, y: 15, p: 6500, dr: 15, l: 0.25 }
+};
+
+// Pengaturan ekonomi permainan. Ubah angka di sini untuk mengatur tingkat kesulitan.
+var K = Object.keys(C);
+var PHASE = 45;
+var UP = 2000;
+var EXTRA = 500;
+var WITHER = 5;
+var PUPUK = 6000;
+var G;
+
+// G menyimpan semua kondisi permainan saat ini (saldo, lahan, stok, dan lainnya).
+function init() {
+  G = {
+    day: 1,
+    money: 200000,
+    plots: [],
+    stock: { kangkung: 0, tomat: 0, cabai: 0 },
+    idx: { kangkung: 0, tomat: 0, cabai: 0 },
+    prev: { kangkung: 0, tomat: 0, cabai: 0 },
+    log: [],
+    sel: "kangkung",
+    over: false
+  };
+
+  for (var i = 0; i < 4; i++) {
+    G.plots.push(np());
+  }
+
+  say("Hari 1. Modal Rp 200.000 dan 4 petak. Mulai dari kangkung agar kas aman.");
+  render();
+}
+
+// Membuat satu petak baru dengan kondisi awal.
+function np() {
+  return { st: "empty", c: null, d: 0, w: 0, f: 100 };
+}
+
+function ph() {
+  return Math.floor((G.day - 1) / PHASE) + 1;
+}
+
+function mu() {
+  return Math.pow(1.1, ph() - 1);
+}
+
+function seedC(c) {
+  return Math.round(C[c].seed * mu());
+}
+
+function pupC() {
+  return Math.round(PUPUK * mu());
+}
+
+function price(c) {
+  return Math.round(C[c].p * (1 + G.idx[c]));
+}
+
+function upkeep() {
+  var n = G.plots.length;
+  return Math.round((UP * n + EXTRA * Math.max(0, n - 4)) * mu());
+}
+
+function plotC() {
+  var n = G.plots.length;
+  return Math.round(150000 * Math.pow(1.5, n - 4) * mu());
+}
+
+function rp(v) {
+  return "Rp " + Math.round(v).toLocaleString("id-ID");
+}
+
+function say(t) {
+  G.log.unshift("Hari " + G.day + ": " + t);
+  if (G.log.length > 60) {
+    G.log.pop();
+  }
+}
+
+function plant(i) {
+  var p = G.plots[i];
+  var c = G.sel;
+  var s = seedC(c);
+
+  if (p.st !== "empty") {
+    return false;
+  }
+  if (G.money < s) {
+    say("Kas tidak cukup untuk benih " + C[c].n + ".");
+    return false;
+  }
+
+  G.money -= s;
+  p.st = "grow";
+  p.c = c;
+  p.d = 0;
+  p.w = 0;
+  return true;
+}
+
+function harvest(i) {
+  var p = G.plots[i];
+  if (p.st !== "ready") {
+    return;
+  }
+
+  var q = Math.round(C[p.c].y * (0.6 + 0.4 * p.f / 100));
+  G.stock[p.c] += q;
+  say("Panen " + q + " " + C[p.c].n + " (kesuburan " + p.f + "%).");
+  p.f = Math.max(0, p.f - C[p.c].dr);
+  p.st = "empty";
+  p.c = null;
+}
+
+function clear(i) {
+  G.plots[i] = Object.assign(np(), { f: G.plots[i].f });
+  say("Petak layu dibersihkan.");
+}
+
+function fert(i) {
+  var p = G.plots[i];
+  var c = pupC();
+  if (p.f >= 100 || G.money < c) {
+    return;
+  }
+
+  G.money -= c;
+  p.f = Math.min(100, p.f + 40);
+}
+
+function sell(c, f) {
+  var s = G.stock[c];
+  if (!s) {
+    return;
+  }
+
+  var q = f ? Math.max(1, Math.ceil(s * f)) : s;
+  var v = q * price(c);
+  G.money += v;
+  G.stock[c] -= q;
+
+  var pc = Math.round(G.idx[c] * 100);
+  say("Jual " + q + " " + C[c].n + " = " + rp(v) + " (harga " +
+    (pc >= 0 ? "+" : "") + pc + "% dari normal).");
+}
+
+// Memajukan waktu: harga berubah, tanaman tumbuh, lalu biaya harian dibayar.
+function next() {
+  if (G.over) {
+    return;
+  }
+
+  var oldPh = ph();
+  G.day++;
+
+  K.forEach(function (c) {
+    G.prev[c] = G.idx[c];
+    var L = C[c].l;
+    var x = G.idx[c] + (Math.random() * 2 - 1) * 0.03 * L / 0.15 - 0.08 * G.idx[c];
+    G.idx[c] = Math.max(-L, Math.min(L, x));
+  });
+
+  G.plots.forEach(function (p) {
+    if (p.st === "grow") {
+      p.d++;
+      if (p.d >= C[p.c].d) {
+        p.st = "ready";
+        p.w = 0;
+        say(C[p.c].n + " siap panen.");
+      }
+    } else if (p.st === "ready") {
+      p.w++;
+      if (p.w >= WITHER) {
+        p.st = "wither";
+        say(C[p.c].n + " layu karena tidak dipanen " + WITHER + " hari.");
+      }
+    }
+  });
+
+  var u = upkeep();
+  G.money -= u;
+
+  if (ph() !== oldPh) {
+    say("Fase " + ph() + " dimulai: biaya naik ke " + Math.round(mu() * 100) + "% dari awal.");
+  }
+
+  if (G.money < 0) {
+    G.over = true;
+    document.getElementById("overTxt").textContent =
+      "Kas habis di hari " + G.day + " (fase " + ph() + "). Perawatan harian " +
+      rp(u) + " tidak terbayar.";
+    document.getElementById("over").classList.add("show");
+  }
+
+  render();
+}
+
+function buyPlot() {
+  if (G.plots.length >= 12) {
+    return;
+  }
+
+  var c = plotC();
+  if (G.money < c) {
+    return;
+  }
+
+  G.money -= c;
+  G.plots.push(np());
+  say("Beli petak ke-" + G.plots.length + " seharga " + rp(c) + ".");
+  render();
+}
+
+// Menghubungkan aksi tombol ke fungsi permainan yang sesuai.
+function act(a, i, f) {
+  if (a === "next") {
+    next();
+  } else if (a === "plot") {
+    var p = G.plots[i];
+    if (p.st === "empty") {
+      plant(i);
+    } else if (p.st === "ready") {
+      harvest(i);
+    } else if (p.st === "wither") {
+      clear(i);
+    }
+  } else if (a === "fert") {
+    fert(i);
+  } else if (a === "plantAll") {
+    G.plots.forEach(function (p, j) {
+      if (p.st === "empty") {
+        plant(j);
+      }
+    });
+  } else if (a === "harvestAll") {
+    G.plots.forEach(function (p, j) {
+      if (p.st === "ready") {
+        harvest(j);
+      }
+    });
+  } else if (a === "buyPlot") {
+    buyPlot();
+  } else if (a === "sell") {
+    sell(i, parseFloat(f));
+  } else if (a === "sellAll") {
+    K.forEach(function (c) {
+      sell(c);
+    });
+  } else if (a === "pick") {
+    G.sel = i;
+  } else if (a === "restart") {
+    document.getElementById("over").classList.remove("show");
+    init();
+    return;
+  }
+
+  render();
+}
+
+// Satu listener untuk semua tombol; atribut data-a menentukan jenis aksinya.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("[data-a]");
+  if (b && !b.disabled) {
+    act(b.dataset.a, b.dataset.i, b.dataset.f);
+  }
+});
+
+// Menggambar ulang tampilan HTML berdasarkan data terbaru di G.
+function render() {
+  var el = function (id) {
+    return document.getElementById(id);
+  };
+
+  el("top").innerHTML =
+    '<h1>Pengusaha Pertanian</h1>' +
+    '<div class="stat"><small>Hari</small><b class="num">' + G.day + '</b></div>' +
+    '<div class="stat"><small>Fase</small><b class="num">' + ph() +
+      ' (biaya ' + Math.round(mu() * 100) + '%)</b></div>' +
+    '<div class="stat"><small>Saldo</small><b class="num">' + rp(G.money) + '</b></div>' +
+    '<div class="stat"><small>Perawatan/hari</small><b class="num">' + rp(upkeep()) + '</b></div>' +
+    '<button class="pri" data-a="next">Lanjut hari</button>';
+
+  el("plots").innerHTML = G.plots.map(function (p, i) {
+    var t;
+    var b = "";
+
+    if (p.st === "empty") {
+      t = "Kosong";
+      b = '<button class="pri" data-a="plot" data-i="' + i + '">Tanam ' + C[G.sel].n + '</button>';
+    } else if (p.st === "grow") {
+      t = C[p.c].n;
+      b = '<div class="bar"><i style="width:' + Math.round(p.d / C[p.c].d * 100) +
+        '%"></i></div><small>hari ' + p.d + '/' + C[p.c].d + '</small>';
+    } else if (p.st === "ready") {
+      t = C[p.c].n + " siap";
+      b = '<small>layu dalam ' + (WITHER - p.w) +
+        ' hari</small><button class="pri" data-a="plot" data-i="' + i + '">Panen</button>';
+    } else {
+      t = "Layu";
+      b = '<button data-a="plot" data-i="' + i + '">Bersihkan</button>';
+    }
+
+    var fertilizer = p.f < 100
+      ? '<button data-a="fert" data-i="' + i + '"' +
+        (G.money < pupC() ? ' disabled' : '') + '>Pupuk ' + rp(pupC()) + '</button>'
+      : '';
+
+    return '<div class="plot ' + p.st + '">' +
+      '<b>Petak ' + (i + 1) + ': ' + t + '</b>' +
+      '<small>Kesuburan ' + p.f + '%</small>' + b + fertilizer + '</div>';
+  }).join("");
+
+  var pc = plotC();
+  var full = G.plots.length >= 12;
+
+  el("landTools").innerHTML =
+    '<button data-a="plantAll">Tanam semua</button>' +
+    '<button data-a="harvestAll">Panen semua</button>' +
+    '<button data-a="buyPlot"' + (full || G.money < pc ? ' disabled' : '') + '>' +
+    (full ? 'Petak maksimal' : 'Beli petak ' + rp(pc)) + '</button>';
+
+  var empties = G.plots.filter(function (p) {
+    return p.st === "empty";
+  }).length;
+  var w = [];
+
+  if (G.money < upkeep() * 3) {
+    w.push("Kas tipis: hanya cukup perawatan sekitar " +
+      Math.floor(Math.max(0, G.money) / upkeep()) + " hari.");
+  }
+  if (empties && G.money < seedC(G.sel) * empties) {
+    w.push("Kas tidak cukup menanam semua petak kosong. Petak kosong tetap membayar perawatan.");
+  }
+  if (!full && G.money - pc < upkeep() * 5 + seedC(G.sel) * (G.plots.length + 1)) {
+    w.push("Membeli petak sekarang membuat kas sulit untuk benih dan perawatan.");
+  }
+
+  el("warn").innerHTML = w.map(function (x) {
+    return '<div class="warn">' + x + '</div>';
+  }).join("");
+
+  el("sel").innerHTML = K.map(function (c) {
+    return '<button class="' + (G.sel === c ? 'on' : '') +
+      '" data-a="pick" data-i="' + c + '">' + C[c].n + ' ' + rp(seedC(c)) + '</button>';
+  }).join("");
+
+  el("market").innerHTML = K.map(function (c) {
+    var pr = price(c);
+    var d = G.idx[c] - G.prev[c];
+    var dis = G.stock[c] ? '' : ' disabled';
+
+    return '<div class="row"><div><b>' + C[c].n + '</b> <small>' + C[c].d +
+      ' hari, hasil ' + C[c].y + '</small><br><span class="num">' + rp(pr) +
+      '</span> <b class="' + (G.idx[c] >= 0 ? 'up' : 'dn') + '">' +
+      (G.idx[c] >= 0 ? '+' : '') + Math.round(G.idx[c] * 100) + '% dari normal</b><br><small>normal ' +
+      rp(C[c].p) + ', ' + (d >= 0 ? 'naik' : 'turun') + ' dari kemarin, stok ' +
+      G.stock[c] + '</small></div><div style="display:flex;gap:4px">' +
+      '<button data-a="sell" data-i="' + c + '" data-f="0.25"' + dis + '>25%</button>' +
+      '<button data-a="sell" data-i="' + c + '" data-f="0.5"' + dis + '>50%</button>' +
+      '<button data-a="sell" data-i="' + c + '"' + dis + '>Semua</button></div></div>';
+  }).join("");
+
+  el("log").innerHTML = G.log.map(function (l) {
+    return "<p>" + l + "</p>";
+  }).join("");
+}
+
+init();
+</script>
+</body>
+</html>
